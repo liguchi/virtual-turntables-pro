@@ -99,7 +99,7 @@ class MainFrame(wx.Frame):
         self.Bind(wx.EVT_MENU, lambda e: self.deck_panel_b.OnLoadFile(None), item_load_b)
         self.Bind(wx.EVT_MENU, lambda e: self.browser_panel.OnChooseDirectory(None), item_open_dir)
         self.Bind(wx.EVT_MENU, self.OnGenerateDemoTracks, item_demo)
-        self.Bind(wx.EVT_MENU, self.OnClose, item_exit)
+        self.Bind(wx.EVT_MENU, lambda e: self.Close(True), item_exit)
         self.Bind(wx.EVT_MENU, self.OnOpenAudioSettings, item_audio_cfg)
         self.Bind(wx.EVT_MENU, self.OnResetMixer, item_reset_mixer)
         self.Bind(wx.EVT_MENU, lambda e: self.broadcast_panel.OnToggleBroadcast(None), item_toggle_cast)
@@ -186,6 +186,11 @@ class MainFrame(wx.Frame):
             wx.WXK_LEFT, wx.WXK_RIGHT, wx.WXK_UP, wx.WXK_DOWN, wx.WXK_HOME, wx.WXK_END
         ):
             event.Skip()
+            return
+
+        # Permitir Alt+F4 para cerrar la aplicación
+        if event.AltDown() and key == wx.WXK_F4:
+            self.Close(True)
             return
 
         # 1. Plato A (Izquierda)
@@ -459,11 +464,20 @@ class MainFrame(wx.Frame):
                 self.engine.set_crossfader(new_cf / 100.0)
 
     def OnClose(self, event):
-        # Detener motor de audio limpiamente
-        if hasattr(self, '_autodj_timer') and self._autodj_timer.IsRunning():
-            self._autodj_timer.Stop()
+        # Detener timers y motor de audio limpiamente
+        for t in (
+            getattr(self, '_autodj_timer', None),
+            getattr(self.deck_panel_a, 'ui_timer', None),
+            getattr(self.deck_panel_b, 'ui_timer', None),
+            getattr(self.deck_panel_a.turntable, 'timer', None),
+            getattr(self.deck_panel_b.turntable, 'timer', None),
+            getattr(self.mixer_panel, 'vu_timer', None),
+            getattr(self.broadcast_panel, 'timer', None),
+        ):
+            if t is not None and t.IsRunning():
+                t.Stop()
         try:
             self.engine.stop()
         except Exception:
             pass
-        event.Skip()
+        self.Destroy()
