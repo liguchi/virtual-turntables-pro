@@ -6,12 +6,26 @@ controles de bucle (Looping), hot cues y pantalla LCD de tiempo.
 """
 import wx
 import os
+import time
 from typing import Optional, Callable
 
 from ..audio_engine import DeckAudio, TrackData
 from ..bpm_detector import TapTempoTracker, calculate_pitch_to_match
 from ..accessibility import speaker
 from .turntable_ctrl import TurntableControl
+
+
+class AudioFileDropTarget(wx.FileDropTarget):
+    """Permite arrastrar archivos de audio desde Windows directamente sobre el plato."""
+
+    def __init__(self, on_drop_file: Callable[[str], None]):
+        super().__init__()
+        self.on_drop_file = on_drop_file
+
+    def OnDropFiles(self, x, y, filenames):
+        if filenames:
+            self.on_drop_file(filenames[0])
+        return True
 
 
 class DeckPanel(wx.Panel):
@@ -33,6 +47,7 @@ class DeckPanel(wx.Panel):
         self.SetBackgroundColour(wx.Colour(28, 30, 34))
 
         self._create_ui()
+        self.SetDropTarget(AudioFileDropTarget(self.load_audio_file))
 
         # Timer para actualizar pantallas numéricas (10 Hz = 100ms)
         self.ui_timer = wx.Timer(self)
@@ -256,10 +271,22 @@ class DeckPanel(wx.Panel):
             self._warned_15s = False
             self.lbl_track_title.SetLabel(track.title)
             self.lbl_bpm.SetLabel(f"{track.bpm:.1f} BPM")
+            self._log_history(track.title)
             speaker.speak(f"{self.deck.name}: Cargada pista {track.title}, {track.bpm:.1f} BPM")
             self.Refresh()
         except Exception as e:
             wx.MessageBox(f"Error al cargar archivo de audio:\n{e}", "Error de Carga", wx.OK | wx.ICON_ERROR)
+
+    def _log_history(self, title: str) -> None:
+        """Registra la pista cargada en el historial de emisión."""
+        try:
+            base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            hist_path = os.path.join(base_dir, "session_history.log")
+            ts = time.strftime("%Y-%m-%d %H:%M:%S")
+            with open(hist_path, "a", encoding="utf-8") as f:
+                f.write(f"[{ts}] {self.deck.name}: {title}\n")
+        except Exception:
+            pass
 
     def OnLoadFile(self, event):
         wildcard = "Archivos de audio (*.wav;*.mp3;*.flac;*.ogg;*.aiff)|*.wav;*.mp3;*.flac;*.ogg;*.aiff|Todos los archivos (*.*)|*.*"

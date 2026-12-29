@@ -49,6 +49,10 @@ class TrackData:
         # Precalcular forma de onda reducida (peaks) para dibujo ultra-rápido en la interfaz
         self.waveform_peaks = self._compute_waveform_peaks(mono, target_points=800)
 
+        # Auto-Gain: normalización suave por RMS objetivo (~0.18)
+        rms = float(np.sqrt(np.mean(mono ** 2) + 1e-9))
+        self.auto_gain: float = max(0.4, min(2.0, 0.18 / rms)) if rms > 1e-4 else 1.0
+
     def _compute_waveform_peaks(self, mono: np.ndarray, target_points: int = 800) -> np.ndarray:
         """Calcula una versión simplificada de la forma de onda para la visualización gráfica."""
         if len(mono) == 0:
@@ -402,8 +406,9 @@ class DeckAudio:
                 processed, self._hpf_zi = signal.lfilter(b, a, processed, axis=0, zi=self._hpf_zi)
                 processed = processed.astype(np.float32)
 
-            # Aplicar fader de volumen de canal y trim
-            final_out = processed * (self.volume * trim)
+            # Aplicar fader de volumen de canal, trim y Auto-Gain
+            auto_g = getattr(self.track, 'auto_gain', 1.0)
+            final_out = processed * (self.volume * trim * auto_g)
 
             # Calcular niveles VU pico con decaimiento suave
             pk_l = float(np.max(np.abs(final_out[:, 0]))) if num_frames > 0 else 0.0

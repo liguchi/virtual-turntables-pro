@@ -26,6 +26,10 @@ class MicCapture:
         self.volume: float = 1.0  # 0.0 a 2.0
         self.gain_db: float = 0.0  # -12 dB a +18 dB
 
+        # Puerta de ruido (Noise Gate)
+        self.gate_enabled: bool = True
+        self.gate_threshold: float = 0.015
+
         # Auto-Ducking / Talkover
         self.talkover_enabled: bool = True
         self.ducking_target: float = 0.30  # Atenúa la música al 30% (-10.5 dB)
@@ -160,6 +164,11 @@ class MicCapture:
         # Aplicar ganancia y volumen
         gain_mult = 10.0 ** (self.gain_db / 20.0)
         processed_mic = chunk * (self.volume * gain_mult)
+
+        # Puerta de ruido (Noise Gate) para reducir ruido de fondo en silencio
+        raw_pk = float(np.max(np.abs(processed_mic))) if num_frames > 0 else 0.0
+        if self.gate_enabled and raw_pk < self.gate_threshold:
+            processed_mic = processed_mic * 0.1
 
         # Actualizar medidor pico tras amplificación
         pk = float(np.max(np.abs(processed_mic))) if num_frames > 0 else 0.0

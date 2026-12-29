@@ -80,11 +80,21 @@ class BrowserPanel(wx.Panel):
         self.btn_load_b.SetForegroundColour(wx.Colour(255, 255, 255))
         self.btn_load_b.Bind(wx.EVT_BUTTON, self.OnLoadB)
 
+        self.btn_load_m3u = wx.Button(self, label="📂 Abrir M3U", size=(95, 28))
+        self.btn_load_m3u.SetToolTip("Cargar una lista de reproducción .m3u")
+        self.btn_load_m3u.Bind(wx.EVT_BUTTON, self.OnLoadM3U)
+
+        self.btn_save_m3u = wx.Button(self, label="💾 Guardar M3U", size=(105, 28))
+        self.btn_save_m3u.SetToolTip("Guardar la lista actual como archivo .m3u")
+        self.btn_save_m3u.Bind(wx.EVT_BUTTON, self.OnSaveM3U)
+
         self.lbl_track_count = wx.StaticText(self, label="0 pistas")
         self.lbl_track_count.SetForegroundColour(wx.Colour(140, 150, 160))
 
         bottom_sizer.Add(self.btn_load_a, 0, wx.RIGHT, 8)
         bottom_sizer.Add(self.btn_load_b, 0, wx.RIGHT, 12)
+        bottom_sizer.Add(self.btn_load_m3u, 0, wx.RIGHT, 4)
+        bottom_sizer.Add(self.btn_save_m3u, 0, wx.RIGHT, 12)
         bottom_sizer.AddStretchSpacer()
         bottom_sizer.Add(self.lbl_track_count, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
         main_sizer.Add(bottom_sizer, 0, wx.EXPAND | wx.ALL, 6)
@@ -193,3 +203,53 @@ class BrowserPanel(wx.Panel):
             self.on_load_deck_b(path)
         else:
             speaker.speak("Selecciona primero una pista de la lista")
+
+    def OnLoadM3U(self, event):
+        dlg = wx.FileDialog(self, "Abrir lista de reproducción M3U", wildcard="Listas M3U (*.m3u;*.m3u8)|*.m3u;*.m3u8", style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST)
+        if dlg.ShowModal() == wx.ID_OK:
+            m3u_path = dlg.GetPath()
+            base_dir = os.path.dirname(m3u_path)
+            self.tracks_data.clear()
+            try:
+                with open(m3u_path, "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line or line.startswith("#"):
+                            continue
+                        full_path = line if os.path.isabs(line) else os.path.join(base_dir, line)
+                        if os.path.exists(full_path):
+                            ext = os.path.splitext(full_path)[1].lower()
+                            try:
+                                info = sf.info(full_path)
+                                dur_str = f"{int(info.duration // 60):02d}:{int(info.duration % 60):02d}"
+                            except Exception:
+                                dur_str = "--:--"
+                            self.tracks_data.append({
+                                "name": os.path.basename(full_path),
+                                "path": full_path,
+                                "duration": dur_str,
+                                "format": ext.upper()[1:] if ext else "AUDIO"
+                            })
+                self._populate_list(self.tracks_data)
+                self.lbl_track_count.SetLabel(f"{len(self.tracks_data)} pistas (M3U)")
+                speaker.speak(f"Lista M3U cargada con {len(self.tracks_data)} pistas")
+            except Exception as e:
+                wx.MessageBox(f"Error al leer M3U: {e}", "Error", wx.OK | wx.ICON_ERROR)
+        dlg.Destroy()
+
+    def OnSaveM3U(self, event):
+        if not self.tracks_data:
+            speaker.speak("No hay pistas para guardar")
+            return
+        dlg = wx.FileDialog(self, "Guardar lista M3U", wildcard="Lista M3U (*.m3u)|*.m3u", style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT)
+        if dlg.ShowModal() == wx.ID_OK:
+            m3u_path = dlg.GetPath()
+            try:
+                with open(m3u_path, "w", encoding="utf-8") as f:
+                    f.write("#EXTM3U\n")
+                    for t in self.tracks_data:
+                        f.write(f"{t['path']}\n")
+                speaker.speak("Lista M3U guardada correctamente")
+            except Exception as e:
+                wx.MessageBox(f"Error al guardar M3U: {e}", "Error", wx.OK | wx.ICON_ERROR)
+        dlg.Destroy()
